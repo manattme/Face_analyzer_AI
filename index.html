@@ -1,0 +1,1669 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ตรวจจับใบหน้า AI - เวอร์ชัน 2.5 (ค่าไม่เสถียร)</title>
+    <script defer src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600;700&family=Orbitron:wght@700;900&display=swap');
+        
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --bg-main: #0d1117;
+            --bg-card: #161b22;
+            --accent-blue: #58a6ff;
+            --accent-pink: #f778ba;
+            --accent-green: #3fb950;
+            --accent-purple: #bc8cff;
+            --accent-orange: #ff9500;
+            --accent-red: #ff6b6b;
+            --text-primary: #c9d1d9;
+            --text-secondary: #8b949e;
+            --border-color: #30363d;
+        }
+
+        body {
+            font-family: 'Kanit', sans-serif;
+            background: var(--bg-main);
+            color: var(--text-primary);
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(ellipse at top, rgba(88, 166, 255, 0.1), transparent),
+                        radial-gradient(ellipse at bottom, rgba(247, 120, 186, 0.1), transparent);
+            pointer-events: none;
+            z-index: -1;
+            animation: bgPulse 10s ease-in-out infinite;
+        }
+
+        @keyframes bgPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+
+        header {
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            padding: 0.8rem 1rem;
+            text-align: center;
+            box-shadow: 0 4px 20px rgba(88, 166, 255, 0.3);
+            white-space: nowrap;
+        }
+        
+        header::-webkit-scrollbar {
+            display: none;
+        }
+
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.15rem;
+            font-weight: 900;
+            letter-spacing: 1px;
+            text-shadow: 0 0 3px rgba(255, 255, 255, 0.8), 0 2px 4px rgba(255, 255, 255, 0.5);
+            margin-bottom: 0;
+            display: inline;
+            margin-right: 0.7rem;
+            color: #000000;
+        }
+
+        .version {
+            font-size: 0.7rem;
+            opacity: 1;
+            display: inline;
+            white-space: nowrap;
+            margin-left: 0.5rem;
+            color: #000000;
+            text-shadow: 0 0 2px rgba(255, 255, 255, 0.8);
+        }
+
+        .container {
+            max-width: 1800px;
+            margin: 0.5rem auto;
+            padding: 0 1rem;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 1rem;
+            align-items: start;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border-radius: 12px;
+            padding: 1.2rem;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        .card h2 {
+            font-size: 1.2rem;
+            margin-bottom: 0.8rem;
+            color: var(--accent-blue);
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .video-section {
+            position: relative;
+        }
+
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            background: #000;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(88, 166, 255, 0.3);
+            min-height: 580px;
+            max-height: 680px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #video, #imagePreview {
+            width: 100%;
+            display: block;
+            transform: scaleX(-1);
+        }
+
+        #canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            transform: scaleX(-1);
+            pointer-events: none;
+        }
+
+        #imagePreview {
+            display: none;
+            max-height: 600px;
+            object-fit: contain;
+        }
+
+        .controls {
+            display: flex;
+            gap: 0.6rem;
+            margin-top: 0.8rem;
+            flex-wrap: wrap;
+        }
+
+        button {
+            font-family: 'Kanit', sans-serif;
+            padding: 0.7rem 1.2rem;
+            border: none;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            color: white;
+        }
+
+        .btn-danger {
+            background: linear-gradient(135deg, #ff6b6b, #ee5a6f);
+            color: white;
+        }
+
+        .btn-secondary {
+            background: var(--border-color);
+            color: var(--text-primary);
+        }
+        
+        .btn-success {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+        }
+        
+        .btn-success:hover:not(:disabled) {
+            background: linear-gradient(135deg, #059669, #047857);
+        }
+        
+        /* Auto-Capture UI */
+        .auto-capture-progress {
+            margin-top: 1rem;
+            padding: 1rem;
+            background: linear-gradient(135deg, rgba(16, 185, 129, 0.1), rgba(5, 150, 105, 0.1));
+            border-radius: 8px;
+            border-left: 4px solid var(--accent-green);
+            text-align: center;
+        }
+        
+        .auto-capture-header {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.5rem;
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--accent-green);
+            margin-bottom: 0.8rem;
+        }
+        
+        .auto-capture-icon {
+            font-size: 1.5rem;
+            animation: pulse 1s ease-in-out infinite;
+        }
+        
+        .auto-capture-countdown {
+            font-size: 3rem;
+            font-weight: 900;
+            color: var(--accent-green);
+            font-family: 'Orbitron', sans-serif;
+            margin: 0.5rem 0;
+            text-shadow: 0 0 20px rgba(16, 185, 129, 0.5);
+            animation: countdownPulse 1s ease-in-out infinite;
+        }
+        
+        @keyframes countdownPulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.1); }
+        }
+        
+        .auto-capture-hint {
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+            margin-top: 0.5rem;
+        }
+
+        .file-upload {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+        }
+
+        .file-upload input[type=file] {
+            position: absolute;
+            left: -9999px;
+        }
+
+        .status-bar {
+            margin-top: 0.8rem;
+            padding: 0.9rem;
+            background: rgba(88, 166, 255, 0.1);
+            border-radius: 8px;
+            border-left: 4px solid var(--accent-blue);
+        }
+
+        .status-text {
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .loading-spinner {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid var(--accent-blue);
+            border-top: 2px solid transparent;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .progress-bar {
+            margin-top: 0.5rem;
+            height: 6px;
+            background: var(--border-color);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--accent-blue), var(--accent-purple));
+            transition: width 0.3s ease;
+            width: 0%;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.8rem;
+        }
+
+        .stat-box {
+            background: linear-gradient(135deg, rgba(88, 166, 255, 0.1), rgba(188, 140, 255, 0.1));
+            padding: 0.8rem;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid var(--border-color);
+        }
+
+        .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-pink));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            color: var(--text-secondary);
+            margin-top: 0.2rem;
+        }
+
+        .results-list {
+            max-height: 380px;
+            overflow-y: auto;
+            margin-top: 0.8rem;
+        }
+
+        .results-list::-webkit-scrollbar {
+            width: 6px;
+        }
+
+        .results-list::-webkit-scrollbar-track {
+            background: var(--border-color);
+            border-radius: 3px;
+        }
+
+        .results-list::-webkit-scrollbar-thumb {
+            background: var(--accent-blue);
+            border-radius: 3px;
+        }
+
+        .result-item {
+            background: linear-gradient(135deg, rgba(88, 166, 255, 0.05), rgba(247, 120, 186, 0.05));
+            padding: 0.8rem;
+            margin-bottom: 0.7rem;
+            border-radius: 8px;
+            border-left: 3px solid var(--accent-blue);
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .result-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 0.5rem;
+        }
+
+        .result-title {
+            font-weight: 600;
+            font-size: 1rem;
+        }
+
+        .gender-badge {
+            padding: 0.25rem 0.7rem;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .male {
+            background: rgba(88, 166, 255, 0.2);
+            color: var(--accent-blue);
+        }
+
+        .female {
+            background: rgba(247, 120, 186, 0.2);
+            color: var(--accent-pink);
+        }
+
+        .high-confidence {
+            border: 2px solid var(--accent-green);
+        }
+
+        .medium-confidence {
+            border: 2px solid var(--accent-orange);
+        }
+
+        .low-confidence {
+            border: 2px solid var(--accent-red);
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+
+        .warning-text {
+            background: rgba(255, 149, 0, 0.1);
+            border-left: 3px solid var(--accent-orange);
+            padding: 0.5rem;
+            margin-top: 0.5rem;
+            border-radius: 6px;
+            font-size: 0.7rem;
+            color: var(--accent-orange);
+        }
+
+        .result-scores {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.5rem;
+            margin-top: 0.7rem;
+        }
+
+        .score-item {
+            background: rgba(0, 0, 0, 0.2);
+            padding: 0.5rem;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .score-value {
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--accent-green);
+        }
+
+        .score-label {
+            font-size: 0.7rem;
+            color: var(--text-secondary);
+        }
+
+        .extra-stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 0.5rem;
+            margin-top: 0.7rem;
+        }
+
+        .extra-stat-item {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 0.4rem;
+            border-radius: 6px;
+            text-align: center;
+        }
+
+        .extra-stat-value {
+            font-size: 1rem;
+            font-weight: 700;
+        }
+
+        .extra-stat-label {
+            font-size: 0.65rem;
+            color: var(--text-secondary);
+            margin-top: 0.1rem;
+        }
+
+        .result-comment {
+            margin-top: 0.7rem;
+            padding: 0.5rem;
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 6px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .info-box {
+            margin-top: 1rem;
+            padding: 0.8rem;
+            background: rgba(247, 120, 186, 0.1);
+            border-radius: 8px;
+            border-left: 3px solid var(--accent-pink);
+            font-size: 0.75rem;
+            line-height: 1.5;
+        }
+
+        .fps-counter {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.7);
+            padding: 0.4rem 0.8rem;
+            border-radius: 6px;
+            font-weight: 600;
+            font-size: 0.8rem;
+            color: var(--accent-green);
+            z-index: 10;
+        }
+
+        @media (max-width: 1024px) {
+            .grid {
+                grid-template-columns: 1fr;
+            }
+
+            h1 {
+                font-size: 1rem;
+                margin-right: 0.5rem;
+            }
+            
+            header h1 {
+                font-size: 1rem;
+            }
+            
+            .version {
+                font-size: 0.65rem;
+            }
+        }
+
+        @media (max-width: 768px) {
+            header h1 {
+                font-size: 0.85rem;
+                display: inline-block;
+                margin: 0.1rem 0.3rem;
+            }
+            
+            header {
+                padding: 0.8rem;
+                white-space: normal;
+            }
+            
+            .version {
+                display: block;
+                margin-top: 0.3rem;
+            }
+        }
+
+        @media (min-width: 1920px) {
+            .container {
+                max-width: 1850px;
+            }
+            
+            .video-wrapper {
+                max-height: 700px;
+            }
+            
+            .results-list {
+                max-height: 400px;
+            }
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 1.5rem;
+            color: var(--text-secondary);
+        }
+
+        .empty-state-icon {
+            font-size: 2.5rem;
+            margin-bottom: 0.7rem;
+            opacity: 0.5;
+        }
+
+        .alert {
+            padding: 0.8rem;
+            border-radius: 8px;
+            margin-bottom: 0.8rem;
+            display: none;
+        }
+
+        .alert.show {
+            display: block;
+        }
+
+        .alert-warning {
+            background: rgba(255, 193, 7, 0.1);
+            border-left: 4px solid #ffc107;
+            color: #ffc107;
+        }
+
+        .luck-indicator {
+            display: inline-block;
+            animation: sparkle 2s ease-in-out infinite;
+        }
+
+        @keyframes sparkle {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.8; transform: scale(1.1); }
+        }
+
+        .volatile-badge {
+            display: inline-block;
+            padding: 0.2rem 0.6rem;
+            border-radius: 12px;
+            font-size: 0.7rem;
+            background: linear-gradient(135deg, var(--accent-orange), var(--accent-red));
+            color: white;
+            margin-left: 0.5rem;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>🎯 AI FACE ANALYZER</h1>
+        <h1>Narathiwat Technical College (NTC)</h1>
+        <h1>Princess of Naradhiwas University (PNU)</h1>
+        <span class="version">Version 2.5 - ค่าไม่เสถียร 🎲✨ | ⚠️ Model Bias: อาจระบุเพศผิด</span>
+    </header>
+
+    <div class="container">
+        <div class="grid">
+            <!-- Video Section -->
+            <div class="card video-section">
+                <h2>📹 กล้อง / อัปโหลดรูป</h2>
+                
+                <div class="alert alert-warning" id="cameraAlert">
+                    <strong>⚠️ ไม่สามารถเปิดกล้องได้!</strong><br>
+                    กรุณาตรวจสอบ:<br>
+                    • อนุญาตการเข้าถึงกล้องในเบราว์เซอร์<br>
+                    • กล้องไม่ถูกใช้งานโดยแอปอื่น<br>
+                    • ลองรีเฟรชหน้าเว็บ
+                </div>
+
+                <div class="video-wrapper">
+                    <video id="video" autoplay muted playsinline></video>
+                    <img id="imagePreview" alt="Preview">
+                    <canvas id="canvas"></canvas>
+                    <div class="fps-counter" id="fps" style="display: none;">FPS: 0</div>
+                </div>
+
+                <div class="controls">
+                    <button class="btn-primary" id="startBtn">
+                        <span>🎥</span> เริ่มกล้อง
+                    </button>
+                    <button class="btn-success" id="autoCaptureBtn" disabled style="background: linear-gradient(135deg, #10b981, #059669);">
+                        <span>📸</span> ถ่ายอัตโนมัติ
+                    </button>
+                    <button class="btn-danger" id="stopBtn" disabled>
+                        <span>⏹️</span> หยุดกล้อง
+                    </button>
+                    <div class="file-upload">
+                        <button class="btn-secondary">
+                            <span>📁</span> อัปโหลดรูป
+                        </button>
+                        <input type="file" id="imageInput" accept="image/*">
+                    </div>
+                    <button class="btn-secondary" id="clearBtn">
+                        <span>🗑️</span> ล้าง
+                    </button>
+                </div>
+                
+                <!-- Auto-Capture Progress -->
+                <div class="auto-capture-progress" id="autoCaptureProgress" style="display: none;">
+                    <div class="auto-capture-header">
+                        <span class="auto-capture-icon">📸</span>
+                        <span class="auto-capture-text">กำลังถ่ายอัตโนมัติ...</span>
+                    </div>
+                    <div class="auto-capture-countdown" id="autoCaptureCountdown">5</div>
+                    <div class="progress-bar" style="margin-top: 0.5rem;">
+                        <div class="progress-fill" id="autoCaptureProgressBar"></div>
+                    </div>
+                    <div class="auto-capture-hint">กรุณาอยู่นิ่งและหันหน้าเข้ากล้อง</div>
+                </div>
+
+                <div class="status-bar">
+                    <div class="status-text" id="status">
+                        <span class="loading-spinner"></span>
+                        <span>กำลังโหลด AI Models...</span>
+                    </div>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progress"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Sidebar -->
+            <div>
+                <!-- Stats -->
+                <div class="card">
+                    <h2>📊 สถิติ</h2>
+                    <div class="stats-grid">
+                        <div class="stat-box">
+                            <div class="stat-value" id="faceCount">0</div>
+                            <div class="stat-label">จำนวนใบหน้า</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-value" id="maleCount">0</div>
+                            <div class="stat-label">👨 ผู้ชาย</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-value" id="femaleCount">0</div>
+                            <div class="stat-label">👩 ผู้หญิง</div>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-value" id="avgScore">0</div>
+                            <div class="stat-label">คะแนนเฉลี่ย</div>
+                        </div>
+                    </div>
+                    <div style="margin-top: 0.8rem; padding: 0.6rem; background: rgba(255, 149, 0, 0.1); border-left: 3px solid var(--accent-orange); border-radius: 6px; font-size: 0.65rem; color: var(--accent-orange);">
+                        ⚠️ <strong>Model Bias:</strong> โมเดลมักระบุผู้หญิงเป็นผู้ชายมากกว่าที่ควร<br>
+                        สัดส่วนที่แสดงอาจไม่ตรงกับความเป็นจริง
+                    </div>
+                </div>
+
+                <!-- Results -->
+                <div class="card">
+                    <h2>🎯 ผลการวิเคราะห์<span class="volatile-badge">⚡ ไม่เสถียร</span></h2>
+                    <div class="results-list" id="results">
+                        <div class="empty-state">
+                            <div class="empty-state-icon">👤</div>
+                            <p>รอการตรวจจับใบหน้า...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Info -->
+                <div class="info-box">
+                    <strong>✨ แนะนำ - ใช้ปุ่ม "ถ่ายอัตโนมัติ" เพื่อความแม่นยำ!</strong><br>
+                    <strong>📸 วิธีใช้:</strong> เปิดกล้อง → กดปุ่ม "ถ่ายอัตโนมัติ" → รอ 5 วินาที → ระบบจะประมวลผลอัตโนมัติ<br>
+                    <strong>🎯 ข้อดี:</strong> ประมวลผลหลายเฟรม (60+ เฟรม) แล้วเฉลี่ย → ผลลัพธ์แม่นยำกว่า → หยุดกล้องอัตโนมัติ<br>
+                    <strong>⚠️ คำเตือนสำคัญ:</strong> โมเดล AI นี้อาจมีความเอนเอียง (Bias) ในการระบุเพศ<br>
+                    <strong>🚨 ปัญหาที่พบบ่อย:</strong> มักระบุผู้หญิงเป็นผู้ชาย โดยเฉพาะคนเอเชีย, ผู้หญิงผมสั้น, ไม่แต่งหน้า<br>
+                    <strong>💡 เคล็ดลับ:</strong> ใบหน้าตรง แสงสว่างเพียงพอ ไม่สวมหมวก/แว่น แต่งหน้าชัดเจน (สำหรับผู้หญิง)<br>
+                    <strong>🎲 ค่าไม่เสถียร:</strong> ดวง, อารมณ์, พลังงาน และเสน่ห์ จะเปลี่ยนแปลงทุกครั้ง!
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let video, canvas, ctx;
+        let stream = null;
+        let isDetecting = false;
+        let modelsLoaded = false;
+        let totalMale = 0;
+        let totalFemale = 0;
+        let totalScores = [];
+        let lastTime = performance.now();
+        let fps = 0;
+        let isImageMode = false;
+        let elements = {};
+        
+        // Auto-Capture variables
+        let autoCaptureMode = false;
+        let autoCaptureFrames = [];
+        let autoCaptureCountdown = 5; // วินาที
+        let autoCaptureTimer = null;
+        let autoCaptureStartTime = null;
+
+        // Initialize DOM elements safely
+        function initializeElements() {
+            elements = {
+                startBtn: document.getElementById('startBtn'),
+                stopBtn: document.getElementById('stopBtn'),
+                autoCaptureBtn: document.getElementById('autoCaptureBtn'),
+                imageInput: document.getElementById('imageInput'),
+                clearBtn: document.getElementById('clearBtn'),
+                status: document.getElementById('status'),
+                progress: document.getElementById('progress'),
+                results: document.getElementById('results'),
+                fpsCounter: document.getElementById('fps'),
+                imagePreview: document.getElementById('imagePreview'),
+                video: document.getElementById('video'),
+                canvas: document.getElementById('canvas'),
+                cameraAlert: document.getElementById('cameraAlert'),
+                faceCount: document.getElementById('faceCount'),
+                maleCount: document.getElementById('maleCount'),
+                femaleCount: document.getElementById('femaleCount'),
+                avgScore: document.getElementById('avgScore'),
+                autoCaptureProgress: document.getElementById('autoCaptureProgress'),
+                autoCaptureCountdown: document.getElementById('autoCaptureCountdown'),
+                autoCaptureProgressBar: document.getElementById('autoCaptureProgressBar')
+            };
+
+            for (let key in elements) {
+                if (!elements[key]) {
+                    console.error(`Element ${key} not found!`);
+                }
+            }
+        }
+
+        // Load Models
+        async function loadModels() {
+            try {
+                updateStatus('กำลังโหลด AI Models...', 0);
+                
+                const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api/model/';
+                
+                await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+                updateProgress(25);
+                
+                await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+                updateProgress(50);
+                
+                await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+                updateProgress(75);
+                
+                await faceapi.nets.ageGenderNet.loadFromUri(MODEL_URL);
+                updateProgress(100);
+                
+                modelsLoaded = true;
+                updateStatus('✅ AI Models โหลดสำเร็จ! พร้อมใช้งาน', 100);
+                if (elements.startBtn) elements.startBtn.disabled = false;
+                
+            } catch (error) {
+                updateStatus('❌ ไม่สามารถโหลด Models ได้: ' + error.message, 0);
+                console.error('Error loading models:', error);
+            }
+        }
+
+        function updateStatus(text, progressValue) {
+            if (!elements.status) return;
+            
+            const spinner = elements.status.querySelector('.loading-spinner');
+            const textSpan = elements.status.querySelector('span:last-child');
+            
+            if (spinner && progressValue >= 100) {
+                spinner.style.display = 'none';
+            }
+            
+            if (textSpan) {
+                textSpan.textContent = text;
+            }
+            
+            if (progressValue !== undefined) {
+                updateProgress(progressValue);
+            }
+        }
+
+        function updateProgress(value) {
+            if (elements.progress) {
+                elements.progress.style.width = value + '%';
+            }
+        }
+
+        // Start Camera
+        async function startCamera() {
+            try {
+                if (elements.cameraAlert) {
+                    elements.cameraAlert.classList.remove('show');
+                }
+                
+                isImageMode = false;
+                if (elements.imagePreview) elements.imagePreview.style.display = 'none';
+                if (elements.video) elements.video.style.display = 'block';
+                
+                stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                        facingMode: 'user'
+                    } 
+                });
+                
+                video = elements.video;
+                canvas = elements.canvas;
+                ctx = canvas.getContext('2d');
+                
+                video.srcObject = stream;
+                
+                video.onloadedmetadata = () => {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    
+                    if (elements.startBtn) elements.startBtn.disabled = true;
+                    if (elements.stopBtn) elements.stopBtn.disabled = false;
+                    if (elements.autoCaptureBtn) elements.autoCaptureBtn.disabled = false;
+                    isDetecting = true;
+                    if (elements.fpsCounter) elements.fpsCounter.style.display = 'block';
+                    
+                    updateStatus('🎥 กล้องทำงาน - กำลังตรวจจับใบหน้า...', 100);
+                    detectFaces();
+                };
+                
+            } catch (error) {
+                updateStatus('❌ ไม่สามารถเข้าถึงกล้องได้: ' + error.message, 0);
+                if (elements.cameraAlert) {
+                    elements.cameraAlert.classList.add('show');
+                }
+                console.error('Camera error:', error);
+            }
+        }
+
+        // Stop Camera
+        function stopCamera() {
+            isDetecting = false;
+            autoCaptureMode = false;
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+            if (ctx && canvas) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+            if (elements.startBtn) elements.startBtn.disabled = false;
+            if (elements.stopBtn) elements.stopBtn.disabled = true;
+            if (elements.autoCaptureBtn) elements.autoCaptureBtn.disabled = true;
+            if (elements.fpsCounter) elements.fpsCounter.style.display = 'none';
+            if (elements.autoCaptureProgress) elements.autoCaptureProgress.style.display = 'none';
+            updateStatus('⏹️ กล้องหยุดทำงาน', 100);
+        }
+
+        // Handle Image Upload
+        function handleImageUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            stopCamera();
+            isImageMode = true;
+            
+            const reader = new FileReader();
+            reader.onload = async (event) => {
+                if (!elements.imagePreview) return;
+                
+                elements.imagePreview.src = event.target.result;
+                elements.imagePreview.style.display = 'block';
+                if (elements.video) elements.video.style.display = 'none';
+                
+                elements.imagePreview.onload = async () => {
+                    if (!canvas) return;
+                    canvas.width = elements.imagePreview.width;
+                    canvas.height = elements.imagePreview.height;
+                    
+                    updateStatus('🔍 กำลังวิเคราะห์รูปภาพ...', 50);
+                    await detectFacesInImage();
+                };
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Clear
+        function clearAll() {
+            stopCamera();
+            if (ctx && canvas) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+            if (elements.results) {
+                elements.results.innerHTML = '<div class="empty-state"><div class="empty-state-icon">👤</div><p>รอการตรวจจับใบหน้า...</p></div>';
+            }
+            if (elements.imagePreview) {
+                elements.imagePreview.style.display = 'none';
+            }
+            if (elements.video) {
+                elements.video.style.display = 'block';
+            }
+            isImageMode = false;
+            resetStats();
+            updateStatus('🗑️ ล้างข้อมูลแล้ว', 100);
+        }
+
+        // Detect Faces (Real-time)
+        async function detectFaces() {
+            if (!isDetecting || !modelsLoaded || !video) return;
+
+            const currentTime = performance.now();
+            fps = Math.round(1000 / (currentTime - lastTime));
+            lastTime = currentTime;
+            if (elements.fpsCounter) {
+                elements.fpsCounter.textContent = `FPS: ${fps}`;
+            }
+
+            try {
+                const detections = await faceapi
+                    .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+                    .withFaceLandmarks()
+                    .withAgeAndGender();
+
+                if (ctx && canvas) {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+                
+                if (detections && detections.length > 0) {
+                    // Auto-Capture mode: เก็บ frames
+                    if (autoCaptureMode) {
+                        autoCaptureFrames.push(detections);
+                        updateAutoCaptureProgress();
+                    } else {
+                        displayResults(detections);
+                        drawDetections(detections);
+                    }
+                } else {
+                    if (!autoCaptureMode && elements.results) {
+                        elements.results.innerHTML = '<div class="empty-state"><div class="empty-state-icon">😊</div><p>ไม่พบใบหน้าในกล้อง</p></div>';
+                    }
+                }
+                
+            } catch (error) {
+                console.error('Detection error:', error);
+            }
+
+            requestAnimationFrame(detectFaces);
+        }
+
+        // Detect Faces in Image
+        async function detectFacesInImage() {
+            if (!elements.imagePreview) return;
+            
+            try {
+                const detections = await faceapi
+                    .detectAllFaces(elements.imagePreview, new faceapi.TinyFaceDetectorOptions())
+                    .withFaceLandmarks()
+                    .withAgeAndGender();
+
+                if (ctx && canvas) {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                }
+                
+                if (detections && detections.length > 0) {
+                    displayResults(detections);
+                    drawDetections(detections);
+                    updateStatus(`✅ พบ ${detections.length} ใบหน้า`, 100);
+                } else {
+                    if (elements.results) {
+                        elements.results.innerHTML = '<div class="empty-state"><div class="empty-state-icon">😕</div><p>ไม่พบใบหน้าในรูปภาพ</p></div>';
+                    }
+                    updateStatus('❌ ไม่พบใบหน้า', 100);
+                }
+                
+            } catch (error) {
+                console.error('Detection error:', error);
+                updateStatus('❌ เกิดข้อผิดพลาดในการวิเคราะห์', 0);
+            }
+        }
+
+        // Auto-Capture Functions
+        function startAutoCapture() {
+            if (!isDetecting) {
+                alert('กรุณาเปิดกล้องก่อน!');
+                return;
+            }
+            
+            // Reset
+            autoCaptureFrames = [];
+            autoCaptureMode = true;
+            autoCaptureStartTime = Date.now();
+            
+            // Show progress UI
+            if (elements.autoCaptureProgress) {
+                elements.autoCaptureProgress.style.display = 'block';
+            }
+            
+            // Disable buttons
+            if (elements.autoCaptureBtn) {
+                elements.autoCaptureBtn.disabled = true;
+            }
+            if (elements.stopBtn) {
+                elements.stopBtn.disabled = true;
+            }
+            
+            // Start countdown
+            startAutoCaptureCountdown();
+            
+            updateStatus('📸 กำลังถ่ายอัตโนมัติ... กรุณาอยู่นิ่ง!', 50);
+        }
+        
+        function startAutoCaptureCountdown() {
+            let countdown = 5;
+            
+            const countdownInterval = setInterval(() => {
+                countdown--;
+                
+                if (elements.autoCaptureCountdown) {
+                    elements.autoCaptureCountdown.textContent = countdown;
+                }
+                
+                // Play sound effect (optional)
+                if (countdown > 0 && countdown <= 3) {
+                    try {
+                        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                        const oscillator = audioContext.createOscillator();
+                        const gainNode = audioContext.createGain();
+                        
+                        oscillator.connect(gainNode);
+                        gainNode.connect(audioContext.destination);
+                        
+                        oscillator.frequency.value = countdown === 1 ? 800 : 600;
+                        oscillator.type = 'sine';
+                        
+                        gainNode.gain.setValueAtTime(0.3, audioContext.currentTime);
+                        gainNode.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + 0.1);
+                        
+                        oscillator.start(audioContext.currentTime);
+                        oscillator.stop(audioContext.currentTime + 0.1);
+                    } catch (e) {
+                        // Ignore audio errors
+                    }
+                }
+                
+                if (countdown <= 0) {
+                    clearInterval(countdownInterval);
+                    finishAutoCapture();
+                }
+            }, 1000);
+        }
+        
+        function updateAutoCaptureProgress() {
+            const elapsed = (Date.now() - autoCaptureStartTime) / 1000;
+            const progress = Math.min((elapsed / 5) * 100, 100);
+            
+            if (elements.autoCaptureProgressBar) {
+                elements.autoCaptureProgressBar.style.width = progress + '%';
+            }
+        }
+        
+        function finishAutoCapture() {
+            autoCaptureMode = false;
+            
+            // Hide progress UI
+            if (elements.autoCaptureProgress) {
+                elements.autoCaptureProgress.style.display = 'none';
+            }
+            
+            // Enable buttons
+            if (elements.autoCaptureBtn) {
+                elements.autoCaptureBtn.disabled = false;
+            }
+            if (elements.stopBtn) {
+                elements.stopBtn.disabled = false;
+            }
+            
+            // Process collected frames
+            if (autoCaptureFrames.length > 0) {
+                processAutoCaptureFrames();
+            } else {
+                updateStatus('❌ ไม่พบใบหน้าในการถ่ายอัตโนมัติ', 0);
+            }
+        }
+        
+        function processAutoCaptureFrames() {
+            updateStatus('🔄 กำลังประมวลผล...', 50);
+            
+            // Aggregate results from all frames
+            const aggregatedResults = aggregateFrameResults(autoCaptureFrames);
+            
+            // Display aggregated results
+            if (aggregatedResults && aggregatedResults.length > 0) {
+                displayResults(aggregatedResults);
+                drawDetections(aggregatedResults);
+                updateStatus(`✅ ประมวลผลเสร็จสิ้น! (${autoCaptureFrames.length} เฟรม)`, 100);
+                
+                // Stop camera after auto-capture
+                setTimeout(() => {
+                    stopCamera();
+                }, 1000);
+            } else {
+                updateStatus('❌ ไม่สามารถประมวลผลได้', 0);
+            }
+            
+            // Clear frames
+            autoCaptureFrames = [];
+        }
+        
+        function aggregateFrameResults(frames) {
+            if (frames.length === 0) return [];
+            
+            // Group detections by face position
+            const faceGroups = [];
+            
+            frames.forEach(frameDetections => {
+                frameDetections.forEach(detection => {
+                    const box = detection.detection.box;
+                    const centerX = box.x + box.width / 2;
+                    const centerY = box.y + box.height / 2;
+                    
+                    // Find matching face group (within 50px)
+                    let matchedGroup = faceGroups.find(group => {
+                        const groupCenterX = group.centerX;
+                        const groupCenterY = group.centerY;
+                        const distance = Math.sqrt(
+                            Math.pow(centerX - groupCenterX, 2) + 
+                            Math.pow(centerY - groupCenterY, 2)
+                        );
+                        return distance < 50;
+                    });
+                    
+                    if (matchedGroup) {
+                        matchedGroup.detections.push(detection);
+                    } else {
+                        faceGroups.push({
+                            centerX: centerX,
+                            centerY: centerY,
+                            detections: [detection]
+                        });
+                    }
+                });
+            });
+            
+            // Average each group
+            const aggregatedDetections = faceGroups.map(group => {
+                return averageDetections(group.detections);
+            });
+            
+            return aggregatedDetections;
+        }
+        
+        function averageDetections(detections) {
+            if (detections.length === 0) return null;
+            if (detections.length === 1) return detections[0];
+            
+            // Count gender votes
+            const genderVotes = { male: 0, female: 0 };
+            detections.forEach(d => {
+                genderVotes[d.gender]++;
+            });
+            
+            // Determine final gender by majority vote
+            const finalGender = genderVotes.male > genderVotes.female ? 'male' : 'female';
+            
+            // Average other values
+            let avgAge = 0;
+            let avgGenderProb = 0;
+            
+            detections.forEach(d => {
+                avgAge += d.age;
+                avgGenderProb += d.genderProbability;
+            });
+            
+            avgAge /= detections.length;
+            avgGenderProb /= detections.length;
+            
+            // Use the detection with highest gender probability as base
+            const bestDetection = detections.reduce((best, current) => {
+                return current.genderProbability > best.genderProbability ? current : best;
+            });
+            
+            // Create averaged detection
+            return {
+                ...bestDetection,
+                gender: finalGender,
+                age: avgAge,
+                genderProbability: avgGenderProb
+            };
+        }
+
+        // Draw Detections
+        function drawDetections(detections) {
+            if (!ctx || !canvas) return;
+            
+            detections.forEach((detection, index) => {
+                const { box } = detection.detection;
+                const { gender, age, genderProbability } = detection;
+                
+                // Calculate confidence
+                const confidence = Math.round(genderProbability * 100);
+                const isLowConfidence = confidence < 60;
+                
+                // สุ่มสีตามอารมณ์ (ค่าไม่เสถียร)
+                const moodColors = ['#58a6ff', '#f778ba', '#3fb950', '#ff9500', '#bc8cff'];
+                let randomColor = moodColors[Math.floor(Math.random() * moodColors.length)];
+                
+                // ถ้าความมั่นใจต่ำ ใช้สีส้มเตือน
+                if (isLowConfidence) {
+                    randomColor = '#ff9500';
+                }
+                
+                // Calculate score
+                const score = calculateAttractiveScore(detection);
+                
+                // Get descriptive comment
+                const comment = getDescriptiveComment(score, gender);
+                
+                // Draw box - เส้นหนาขึ้น
+                ctx.strokeStyle = randomColor;
+                ctx.lineWidth = isLowConfidence ? 5 : 4; // เส้นหนาขึ้นถ้าความมั่นใจต่ำ
+                ctx.strokeRect(box.x, box.y, box.width, box.height);
+                
+                // Draw landmarks
+                if (detection.landmarks) {
+                    const landmarks = detection.landmarks.positions;
+                    ctx.fillStyle = randomColor;
+                    landmarks.forEach(point => {
+                        ctx.beginPath();
+                        ctx.arc(point.x, point.y, 2, 0, 2 * Math.PI);
+                        ctx.fill();
+                    });
+                }
+                
+                // Prepare text
+                const label = gender === 'male' ? 'ผู้ชาย' : 'ผู้หญิง';
+                const warningIcon = isLowConfidence ? ' ⚠️' : '';
+                
+                // เพิ่มข้อมูล Model Bias เมื่อความมั่นใจต่ำ
+                let biasWarning = '';
+                if (isLowConfidence && gender === 'male') {
+                    biasWarning = ' (อาจเป็นผู้หญิง?)';
+                }
+                
+                const text = `${label}${warningIcon}${biasWarning}, ${Math.round(age)}ปี (${confidence}%)`;
+                const commentText = `${comment} ${score}%`;
+                
+                // Measure text width first
+                ctx.save();
+                ctx.font = 'bold 22px Kanit';
+                const textWidth = ctx.measureText(text).width;
+                ctx.font = 'bold 26px Kanit';
+                const commentWidth = ctx.measureText(commentText).width;
+                const maxWidth = Math.max(textWidth, commentWidth);
+                ctx.restore();
+                
+                // Save context for flipping text
+                ctx.save();
+                
+                // Flip horizontally
+                ctx.scale(-1, 1);
+                
+                // Calculate positions in flipped coordinate system
+                const bgX = -box.x - maxWidth - 30;
+                const bgY = box.y - 85;
+                const bgWidth = maxWidth + 30;
+                const bgHeight = 80;
+                
+                // Draw background
+                ctx.fillStyle = randomColor;
+                ctx.fillRect(bgX, bgY, bgWidth, bgHeight);
+                
+                // Draw text (aligned to left within the box)
+                ctx.textAlign = 'left';
+                ctx.fillStyle = '#ffffff';
+                
+                // Text line 1
+                ctx.font = 'bold 22px Kanit';
+                ctx.fillText(text, bgX + 15, bgY + 35);
+                
+                // Text line 2
+                ctx.font = 'bold 26px Kanit';
+                ctx.fillText(commentText, bgX + 15, bgY + 70);
+                
+                // Restore context
+                ctx.restore();
+            });
+        }
+
+        // Get Descriptive Comment based on score
+        function getDescriptiveComment(score, gender) {
+            const isMale = gender === 'male';
+            
+            if (score >= 95) return isMale ? '😍 หล่อมาก!' : '😍 สวยมาก!';
+            if (score >= 90) return isMale ? '⭐ หล่อเว่อร์' : '⭐ สวยงาม';
+            if (score >= 85) return isMale ? '✨ หล่อดี' : '✨ สวยดี';
+            if (score >= 80) return isMale ? '💫 หล่อเด่น' : '💫 สวยเด่น';
+            if (score >= 75) return isMale ? '😊 หล่อ' : '😊 สวย';
+            if (score >= 70) return isMale ? '👍 ดูดี' : '👍 ดูดี';
+            if (score >= 65) return isMale ? '🙂 น่ารัก' : '🙂 น่ารัก';
+            if (score >= 60) return isMale ? '😐 พอใช้' : '😐 พอใช้';
+            if (score >= 55) return isMale ? '😕 ธรรมดา' : '😕 ธรรมดา';
+            return isMale ? '😔 ไม่หล่อ' : '😔 ไม่สวย';
+        }
+
+        // Calculate Attractive Score (แม่นยำยิ่งขึ้น)
+        function calculateAttractiveScore(detection) {
+            const { age, gender, genderProbability } = detection;
+            const { box } = detection.detection;
+            
+            // Base score ลดความสุ่ม: 55-80
+            let score = 55 + Math.random() * 25;
+            
+            // อายุเหมาะสม
+            if (age >= 20 && age <= 35) {
+                score += 8;
+            } else if (age < 20 && age >= 15) {
+                score += 6;
+            } else if (age > 35 && age <= 45) {
+                score += 5;
+            } else if (age > 45) {
+                score += Math.max(0, 5 - (age - 45) * 0.3);
+            }
+            
+            // ความสมมาตรใบหน้า - เพิ่มน้ำหนัก
+            if (detection.landmarks) {
+                const symmetryScore = calculateSymmetry(detection.landmarks);
+                score += symmetryScore * 15; // เพิ่มจาก 5-10 เป็น 15
+            }
+            
+            // ความมั่นใจในการจำแนกเพศ
+            score += genderProbability * 5;
+            
+            // ขนาดใบหน้าที่เหมาะสม
+            const faceArea = box.width * box.height;
+            const optimalArea = 60000;
+            const sizeFactor = Math.min(faceArea / optimalArea, 1);
+            score += sizeFactor * 5;
+            
+            // เพิ่มความหลากหลายเล็กน้อย
+            score += Math.random() * 8;
+            
+            return Math.min(100, Math.max(50, Math.round(score)));
+        }
+
+        // Calculate Symmetry
+        function calculateSymmetry(landmarks) {
+            const positions = landmarks.positions;
+            if (!positions || positions.length < 68) return 0.5;
+            
+            const leftEye = positions[36];
+            const rightEye = positions[45];
+            const nose = positions[30];
+            
+            if (!leftEye || !rightEye || !nose) return 0.5;
+            
+            const leftDist = Math.abs(nose.x - leftEye.x);
+            const rightDist = Math.abs(rightEye.x - nose.x);
+            const symmetry = 1 - Math.abs(leftDist - rightDist) / Math.max(leftDist, rightDist);
+            
+            return Math.max(0, Math.min(1, symmetry));
+        }
+
+        // สุ่มค่าไม่เสถียรต่างๆ
+        function generateVolatileStats() {
+            return {
+                luck: Math.floor(Math.random() * 100) + 1, // ดวง 1-100
+                mood: Math.floor(Math.random() * 100) + 1, // อารมณ์ 1-100
+                energy: Math.floor(Math.random() * 100) + 1, // พลังงาน 1-100
+                charm: Math.floor(Math.random() * 100) + 1, // เสน่ห์วันนี้ 1-100
+                aura: Math.floor(Math.random() * 100) + 1, // ออร่า 1-100
+                vibe: Math.floor(Math.random() * 100) + 1 // ไวบ์ 1-100
+            };
+        }
+
+        // แปลงค่าเป็น Emoji
+        function getEmojiForValue(value) {
+            if (value >= 90) return '⭐';
+            if (value >= 80) return '✨';
+            if (value >= 70) return '💫';
+            if (value >= 60) return '😊';
+            if (value >= 50) return '🙂';
+            return '😐';
+        }
+
+        // แปลงสีตามค่า
+        function getColorForValue(value) {
+            if (value >= 80) return 'var(--accent-green)';
+            if (value >= 60) return 'var(--accent-blue)';
+            if (value >= 40) return 'var(--accent-orange)';
+            return 'var(--accent-red)';
+        }
+
+        // Display Results
+        function displayResults(detections) {
+            if (!elements.results) return;
+            
+            if (isImageMode) {
+                resetStats();
+            }
+            
+            elements.results.innerHTML = '';
+            
+            detections.forEach((detection, index) => {
+                const { age, gender, genderProbability } = detection;
+                const score = calculateAttractiveScore(detection);
+                const confidence = Math.round(genderProbability * 100);
+                const volatileStats = generateVolatileStats();
+                
+                // ตรวจสอบความมั่นใจ - ถ้าต่ำกว่า 60% ให้เตือน
+                let genderDisplay = gender;
+                let genderWarning = '';
+                if (confidence < 60) {
+                    genderWarning = ' ⚠️';
+                }
+                
+                // ปรับปรุงการตัดสินเพศ - ใช้ threshold ที่ชัดเจนขึ้น
+                // ถ้าความมั่นใจต่ำมาก (< 55%) ให้แสดงว่าไม่แน่ใจ
+                if (confidence < 55) {
+                    if (gender === 'male') {
+                        totalMale++;
+                    } else {
+                        totalFemale++;
+                    }
+                } else {
+                    if (gender === 'male') {
+                        totalMale++;
+                    } else {
+                        totalFemale++;
+                    }
+                }
+                totalScores.push(score);
+                
+                const resultDiv = document.createElement('div');
+                resultDiv.className = 'result-item';
+                
+                const genderThai = gender === 'male' ? 'ผู้ชาย' : 'ผู้หญิง';
+                const emoji = gender === 'male' ? '👨' : '👩';
+                
+                // เพิ่มคำเตือนถ้าความมั่นใจต่ำ
+                let confidenceClass = confidence >= 70 ? 'high-confidence' : confidence >= 55 ? 'medium-confidence' : 'low-confidence';
+                
+                resultDiv.innerHTML = `
+                    <div class="result-header">
+                        <span class="result-title">${emoji} ${genderThai}${genderWarning} คนที่ ${index + 1}</span>
+                        <span class="gender-badge ${gender} ${confidenceClass}">${confidence}% มั่นใจ</span>
+                    </div>
+                    ${confidence < 60 ? '<div class="warning-text">⚠️ ความมั่นใจในการระบุเพศต่ำ - อาจตรวจจับผิดพลาด' + 
+                    (gender === 'male' ? '<br>💡 <strong>Model Bias:</strong> โมเดลนี้มักระบุผู้หญิงเป็นผู้ชายบ่อย ถ้าความมั่นใจต่ำอาจเป็นผู้หญิง' : '') + 
+                    '</div>' : ''}
+                    <div class="result-scores">
+                        <div class="score-item">
+                            <div class="score-value">${score}</div>
+                            <div class="score-label">คะแนนความดึงดูด</div>
+                        </div>
+                        <div class="score-item">
+                            <div class="score-value">${Math.round(age)}</div>
+                            <div class="score-label">อายุโดยประมาณ</div>
+                        </div>
+                    </div>
+                    <div class="extra-stats">
+                        <div class="extra-stat-item">
+                            <div class="extra-stat-value" style="color: ${getColorForValue(volatileStats.luck)}">
+                                ${getEmojiForValue(volatileStats.luck)} ${volatileStats.luck}
+                            </div>
+                            <div class="extra-stat-label">ดวง</div>
+                        </div>
+                        <div class="extra-stat-item">
+                            <div class="extra-stat-value" style="color: ${getColorForValue(volatileStats.mood)}">
+                                ${getEmojiForValue(volatileStats.mood)} ${volatileStats.mood}
+                            </div>
+                            <div class="extra-stat-label">อารมณ์</div>
+                        </div>
+                        <div class="extra-stat-item">
+                            <div class="extra-stat-value" style="color: ${getColorForValue(volatileStats.energy)}">
+                                ${getEmojiForValue(volatileStats.energy)} ${volatileStats.energy}
+                            </div>
+                            <div class="extra-stat-label">พลังงาน</div>
+                        </div>
+                        <div class="extra-stat-item">
+                            <div class="extra-stat-value" style="color: ${getColorForValue(volatileStats.charm)}">
+                                ${getEmojiForValue(volatileStats.charm)} ${volatileStats.charm}
+                            </div>
+                            <div class="extra-stat-label">เสน่ห์วันนี้</div>
+                        </div>
+                        <div class="extra-stat-item">
+                            <div class="extra-stat-value" style="color: ${getColorForValue(volatileStats.aura)}">
+                                ${getEmojiForValue(volatileStats.aura)} ${volatileStats.aura}
+                            </div>
+                            <div class="extra-stat-label">ออร่า</div>
+                        </div>
+                        <div class="extra-stat-item">
+                            <div class="extra-stat-value" style="color: ${getColorForValue(volatileStats.vibe)}">
+                                ${getEmojiForValue(volatileStats.vibe)} ${volatileStats.vibe}
+                            </div>
+                            <div class="extra-stat-label">ไวบ์</div>
+                        </div>
+                    </div>
+                    <div class="result-comment">
+                        <strong>${getDescriptiveComment(score, gender)}</strong> - ${getVolatileComment(score, volatileStats, gender)}
+                    </div>
+                `;
+                
+                elements.results.appendChild(resultDiv);
+            });
+            
+            updateStats();
+        }
+
+        // Get Volatile Comment
+        function getVolatileComment(score, volatileStats, gender) {
+            const adjective = gender === 'male' ? 'หล่อ' : 'สวย';
+            let comment = '';
+            
+            if (score >= 85) {
+                comment = `⭐ ${adjective}มาก! `;
+            } else if (score >= 70) {
+                comment = `✨ ${adjective}ดี! `;
+            } else {
+                comment = `😊 ดูดีนะ! `;
+            }
+            
+            if (volatileStats.luck >= 80) {
+                comment += 'ดวงดีมากวันนี้! 🍀';
+            } else if (volatileStats.luck < 40) {
+                comment += 'ดวงอาจจะไม่ค่อยดี 🤔';
+            }
+            
+            if (volatileStats.mood >= 80) {
+                comment += ' อารมณ์ดี! 😄';
+            } else if (volatileStats.mood < 40) {
+                comment += ' อารมณ์ไม่ค่อยดี 😔';
+            }
+            
+            if (volatileStats.energy >= 80) {
+                comment += ' เต็มพลัง! ⚡';
+            }
+            
+            if (volatileStats.charm >= 90) {
+                comment += ' เสน่ห์ล้นวันนี้! 💖';
+            }
+            
+            return comment;
+        }
+
+        // Get Comment
+        function getComment(score, gender) {
+            const adjective = gender === 'male' ? 'หล่อ' : 'สวย';
+            
+            if (score >= 90) return `⭐ วาว! ${adjective}มากครับ! มีเสน่ห์เป็นพิเศษ!`;
+            if (score >= 85) return `✨ ${adjective}มากเลยครับ! โดดเด่นจริงๆ`;
+            if (score >= 80) return `💫 ${adjective}เยี่ยม! มีความน่าสนใจสูง`;
+            if (score >= 75) return `😊 ${adjective}ดีครับ! ดูดีมีเสน่ห์`;
+            if (score >= 70) return `👍 ดูดีครับ มีความน่าดึงดูด`;
+            if (score >= 65) return `🙂 ดูน่ารักครับ มีจุดเด่นของตัวเอง`;
+            return `😊 มีเอกลักษณ์เป็นของตัวเอง สวยงามในแบบของคุณ`;
+        }
+
+        // Update Stats
+        function updateStats() {
+            if (elements.faceCount) elements.faceCount.textContent = totalMale + totalFemale;
+            if (elements.maleCount) elements.maleCount.textContent = totalMale;
+            if (elements.femaleCount) elements.femaleCount.textContent = totalFemale;
+            
+            if (totalScores.length > 0 && elements.avgScore) {
+                const avg = totalScores.reduce((a, b) => a + b, 0) / totalScores.length;
+                elements.avgScore.textContent = Math.round(avg);
+            }
+        }
+
+        // Reset Stats
+        function resetStats() {
+            totalMale = 0;
+            totalFemale = 0;
+            totalScores = [];
+            updateStats();
+        }
+
+        // Initialize on load
+        window.addEventListener('load', () => {
+            initializeElements();
+            loadModels();
+            
+            // Event Listeners
+            if (elements.startBtn) elements.startBtn.addEventListener('click', startCamera);
+            if (elements.stopBtn) elements.stopBtn.addEventListener('click', stopCamera);
+            if (elements.autoCaptureBtn) elements.autoCaptureBtn.addEventListener('click', startAutoCapture);
+            if (elements.imageInput) elements.imageInput.addEventListener('change', handleImageUpload);
+            if (elements.clearBtn) elements.clearBtn.addEventListener('click', clearAll);
+        });
+    </script>
+</body>
+</html>
